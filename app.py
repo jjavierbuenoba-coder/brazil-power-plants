@@ -1,12 +1,12 @@
 """
 CS 230 Final Project: Brazil Power Plants Interactive Data Explorer
 Name: Jose Javier Bueno Barreiro
-Section: Section 6
-Dataset Used: Power_Plants_Data_Set.csv 
-App URL: 
+Section: 6
+Dataset Used: Power_Plants_Data_Set.csv (Global Power Plant Database - Brazil Subset, 113 plants)
+App URL: [Your Streamlit Community Cloud URL]
 Description: An interactive Streamlit application designed for an Energy Infrastructure & Grid
 Reliability Planner evaluating Brazil's power generation fleet across 9 fuel technologies,
-installed capacity (MW), commissioning eras, 2013-2017 estimated generation (GWh), and estimation
+installed capacity (MW), commissioning eras, 2017 estimated generation (GWh), and estimation
 methodology coverage.
 LLMs Used: Gemini (used as a coding, debugging, and design partner)
 References: Streamlit Documentation, Pandas Documentation, PyDeck Documentation, Matplotlib Documentation
@@ -22,15 +22,39 @@ import pydeck as pdk
 st.set_page_config(page_title="Brazil Power Plants Explorer", layout="wide")
 
 
-# #[STR_CLEAN] IDENTIFY & EXPLAIN
-# AI wrote this helper function to clean inconsistent text formatting in the dataset's plant names,
-# fuel labels, and estimation methodology tags. It strips leading/trailing spaces, collapses
-# accidental double spaces inside names (e.g., "Antiga  Alto Jauru"), standardizes uppercase/title
-# casing, and normalizes missing estimation notes to "NO-ESTIMATION".
-# Example: "  ALLIANZ PARQUE " -> "Allianz Parque"; "  solar-v1-no-age " -> "SOLAR-V1-NO-AGE"
+# #[STR_CLEAN] AUGMENT – added regex replacements to preserve Roman numerals II and III after .str.title()
+# Original AI version (commented out for comparison):
+# def clean_power_plant_text(df: pd.DataFrame) -> pd.DataFrame:
+#     cleaned_df = df.copy()
+#     cleaned_df["name_clean"] = (
+#         cleaned_df["name"]
+#         .astype(str)
+#         .str.strip()
+#         .str.split()
+#         .str.join(" ")
+#         .str.title()
+#     )
+#     cleaned_df["primary_fuel_clean"] = (
+#         cleaned_df["primary_fuel"]
+#         .astype(str)
+#         .str.strip()
+#         .str.title()
+#     )
+#     cleaned_df["est_note_2017_clean"] = (
+#         cleaned_df["estimated_generation_note_2017"]
+#         .fillna("NO-ESTIMATION")
+#         .astype(str)
+#         .str.strip()
+#         .str.upper()
+#     )
+#     return cleaned_df
+#
+# What I added and why: Calling .str.title() turned Roman numerals like "AVG I-II" and
+# "Aparecida Parte III" into "Avg I-Ii" and "Aparecida Parte Iii". I added two word-boundary
+# regex replacements right after .str.title() so "II" and "III" stay uppercase.
 def clean_power_plant_text(df: pd.DataFrame) -> pd.DataFrame:
     cleaned_df = df.copy()
-    # Collapse multiple internal spaces and convert mixed ALL-CAPS/lowercase plant names to Title Case
+    # Collapse multiple internal spaces, convert to Title Case, and restore Roman numerals II and III
     cleaned_df["name_clean"] = (
         cleaned_df["name"]
         .astype(str)
@@ -38,6 +62,8 @@ def clean_power_plant_text(df: pd.DataFrame) -> pd.DataFrame:
         .str.split()
         .str.join(" ")
         .str.title()
+        .str.replace(r"\bIii\b", "III", regex=True)
+        .str.replace(r"\bIi\b", "II", regex=True)
     )
     # Standardize primary_fuel strings cleanly
     cleaned_df["primary_fuel_clean"] = (
@@ -122,15 +148,21 @@ def summarize_by_fuel(
 #     return accumulator / n if n > 0 else 0
 def manual_mean_calc(series: pd.Series) -> float:
     """Computes the arithmetic mean using a transparent step-by-step loop to cross-check Pandas .mean()."""
+    # Start the total at 0.0 before adding values
     running_total = 0.0
+    # Start the count of non-missing values at 0
     valid_count = 0
+    # Loop through every value in the selected column
     for value in series:
-        # Ignore NaN rows (such as plants without 2017 generation estimates)
+        # Skip NaN entries so missing 2017 estimates do not break the sum
         if pd.notna(value):
+            # Add the valid number to the running total and increment the count
             running_total += float(value)
             valid_count += 1
+    # Handle the empty case so we never divide by zero
     if valid_count == 0:
         return 0.0
+    # Divide the total by the valid count to get the mean
     return running_total / valid_count
 
 
@@ -187,7 +219,7 @@ def main():
         """
     )
 
-    # Sidebar Controls (4 meaningful inputs changing analysis, charts, and map)
+    # Sidebar Controls (5 meaningful inputs changing analysis, charts, and map)
     st.sidebar.header("Explore & Filter Fleet")
 
     fuel_options = sorted(df["primary_fuel_clean"].unique().tolist())
@@ -296,6 +328,12 @@ def main():
             )
         st.pyplot(fig1)
 
+        fleet_summary, fleet_title = summarize_by_fuel(
+            filtered_df, min_plants=3, title_prefix="Fleet Summary"
+        )
+        st.markdown(f"**{fleet_title}** (fuels with at least 3 plants)")
+        st.dataframe(fleet_summary, width="stretch")
+
     # Question 2: What proportion of plants in each fuel category rely on modeled estimates vs. NO-ESTIMATION?
     st.subheader("2. Which fuel technologies rely on modeled estimates vs. NO-ESTIMATION?")
     st.caption(
@@ -333,8 +371,8 @@ def main():
 
     # #[DEPLOY] IDENTIFY & EXPLAIN
     # PyDeck uses Carto's built-in basemap styles by default without requiring an external Mapbox API key,
-    # and all data is loaded via a relative CSV path ('Power_Plants_Data_Set.csv') so the app deploys
-    # reliably to Streamlit Community Cloud on any machine.
+    # all data is loaded via a relative CSV path ('Power_Plants_Data_Set.csv'), and I created requirements.txt
+    # (streamlit, pandas, matplotlib, pydeck) so Streamlit Community Cloud installs all required libraries.
     fuel_rgb_map = {
         "Hydro": [30, 136, 229, 190],
         "Oil": [229, 57, 53, 190],
@@ -383,7 +421,7 @@ def main():
     }
     st.pydeck_chart(pdk.Deck(layers=[scatter_layer], initial_view_state=view_state, tooltip=tooltip))
 
-    # Multi-year trend comparison for top 5 plants with 2013-2017 generation estimates
+    # Display the top 10 filtered power plants sorted in descending order by the chosen metric
     st.markdown("**Top 10 Filtered Facilities (Sorted by Selected Metric)**")
     display_cols = [
         "name_clean",
@@ -396,7 +434,7 @@ def main():
         "est_note_2017_clean",
     ]
     top_plants = filtered_df.sort_values(by=selected_metric, ascending=False)[display_cols].head(10)
-    st.dataframe(top_plants, use_container_width=True)
+    st.dataframe(top_plants, width="stretch")
 
 
 if __name__ == "__main__":
