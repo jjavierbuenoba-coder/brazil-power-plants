@@ -3,7 +3,7 @@ CS 230 Final Project: Global Power Plants Interactive Data Explorer (6 Countries
 Name: Jose Javier Bueno Barreiro
 Section: 6
 Dataset Used: power_plants_6_countries(in).csv (Global Power Plant Database - 6 Countries, 11,323 plants)
-App URL: [Your Streamlit Community Cloud URL]
+App URL: https://global-power-plants-jose.streamlit.app
 Description: An interactive Streamlit application designed for an Energy Infrastructure & Grid
 Reliability Planner evaluating 11,323 power plants across 6 countries (Brazil, Canada, France,
 Germany, India, United Kingdom) and 14 fuel technologies, comparing installed capacity (MW),
@@ -315,7 +315,7 @@ def main():
     kpi4.metric(f"Avg {meta['label']} (Manual Loop)", f"{manual_avg:,.2f} {meta['unit']}")
 
     # Question 1: How does average capacity / generation / capacity factor compare across fuel types?
-    st.subheader("1. How does average plant performance differ across primary fuel types?")
+    st.subheader("1. Average Performance by Primary Fuel Type")
     valid_metric_df = filtered_df.dropna(subset=[selected_metric])
 
     if valid_metric_df.empty:
@@ -351,14 +351,16 @@ def main():
             )
         st.pyplot(fig1)
 
-        fleet_summary, fleet_title = summarize_by_fuel(
-            filtered_df, min_plants=3, title_prefix="Fleet Summary"
+        fleet_summary, _ = summarize_by_fuel(
+            filtered_df, metric_col=selected_metric, min_plants=3, title_prefix="Fleet Summary"
         )
-        st.markdown(f"**{fleet_title}** (fuels with at least 3 plants)")
+        st.markdown(
+            f"**Fleet Summary by Fuel (Min. 3 Plants) — Average {meta['label']} ({meta['unit']})**"
+        )
         st.dataframe(fleet_summary, width="stretch")
 
     # Question 2: What proportion of plants in each fuel category rely on modeled estimates vs. NO-ESTIMATION?
-    st.subheader("2. Which fuel technologies rely on modeled estimates vs. NO-ESTIMATION?")
+    st.subheader("2. 2017 Estimation Methodology Share by Fuel Type")
     st.caption(
         "Interpretation Caution: In the 2017 Global Power Plant Database records, Biomass, Waste, Storage, "
         "and Geothermal plants often carry NO-ESTIMATION tags, whereas Oil, Gas, Coal, and Nuclear rely on "
@@ -390,7 +392,7 @@ def main():
     st.pyplot(fig2)
 
     # Question 3: Where are these facilities located across the selected countries, and which plants rank highest?
-    st.subheader("3. Where are the filtered plants located, and which facilities rank highest?")
+    st.subheader("3. Plant Locations & Top Facilities")
 
     # #[DEPLOY] IDENTIFY & EXPLAIN
     # PyDeck uses Carto's built-in basemap styles by default without requiring an external Mapbox API key,
@@ -416,21 +418,23 @@ def main():
     map_df["fill_color"] = map_df["primary_fuel_clean"].map(
         lambda f: fuel_rgb_map.get(f, [100, 100, 100, 180])
     )
-    # Scale marker radius gently so both 1 MW industrial plants and multi-GW units remain visible
-    map_df["marker_radius"] = (map_df["capacity_mw"].clip(lower=1.0) ** 0.5) * 3500
+    # Scale marker radius in meters with a moderate multiplier and pixel bounds so markers stay crisp
+    map_df["marker_radius"] = (map_df["capacity_mw"].clip(lower=1.0) ** 0.5) * 900
 
     # Auto-adjust zoom when viewing one country vs. multiple countries across continents
-    zoom_level = 3.8 if len(selected_countries) == 1 else 1.5
+    zoom_level = 4.5 if len(selected_countries) == 1 else 1.5
 
     scatter_layer = pdk.Layer(
         "ScatterplotLayer",
         data=map_df,
         get_position="[longitude, latitude]",
         get_radius="marker_radius",
+        radius_min_pixels=4,
+        radius_max_pixels=35,
         get_fill_color="fill_color",
         pickable=True,
         stroked=True,
-        get_line_color=[20, 20, 20, 180],
+        get_line_color=[20, 20, 20, 200],
         line_width_min_pixels=1,
     )
     view_state = pdk.ViewState(
@@ -454,7 +458,7 @@ def main():
     st.pydeck_chart(pdk.Deck(layers=[scatter_layer], initial_view_state=view_state, tooltip=tooltip))
 
     # Display the top 10 filtered power plants sorted in descending order by the chosen metric
-    st.markdown("**Top 10 Filtered Facilities (Sorted by Selected Metric)**")
+    st.markdown(f"**Top 10 Plants by {meta['label']} ({meta['unit']})**")
     display_cols = [
         "name_clean",
         "country_clean",
