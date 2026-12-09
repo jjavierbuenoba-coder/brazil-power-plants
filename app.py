@@ -1,13 +1,13 @@
 """
-CS 230 Final Project: Brazil Power Plants Interactive Data Explorer
+CS 230 Final Project: Global Power Plants Interactive Data Explorer (6 Countries)
 Name: Jose Javier Bueno Barreiro
 Section: 6
-Dataset Used: Power_Plants_Data_Set.csv (Global Power Plant Database - Brazil Subset, 113 plants)
-App URL: https://brazil-power-plants-jose.streamlit.app/
+Dataset Used: power_plants_6_countries(in).csv (Global Power Plant Database - 6 Countries, 11,323 plants)
+App URL: [Your Streamlit Community Cloud URL]
 Description: An interactive Streamlit application designed for an Energy Infrastructure & Grid
-Reliability Planner evaluating Brazil's power generation fleet across 9 fuel technologies,
-installed capacity (MW), commissioning eras, 2017 estimated generation (GWh), and estimation
-methodology coverage.
+Reliability Planner evaluating 11,323 power plants across 6 countries (Brazil, Canada, France,
+Germany, India, United Kingdom) and 14 fuel technologies, comparing installed capacity (MW),
+commissioning eras, 2017 estimated generation (GWh), and estimation methodology coverage.
 LLMs Used: Gemini (used as a coding, debugging, and design partner)
 References: Streamlit Documentation, Pandas Documentation, PyDeck Documentation, Matplotlib Documentation
 """
@@ -19,7 +19,7 @@ import matplotlib.pyplot as plt
 import pydeck as pdk
 
 # Configure Streamlit page layout
-st.set_page_config(page_title="Brazil Power Plants Explorer", layout="wide")
+st.set_page_config(page_title="Global Power Plants Explorer", layout="wide")
 
 
 # #[STR_CLEAN] AUGMENT – added regex replacements to preserve Roman numerals II and III after .str.title()
@@ -51,7 +51,8 @@ st.set_page_config(page_title="Brazil Power Plants Explorer", layout="wide")
 #
 # What I added and why: Calling .str.title() turned Roman numerals like "AVG I-II" and
 # "Aparecida Parte III" into "Avg I-Ii" and "Aparecida Parte Iii". I added two word-boundary
-# regex replacements right after .str.title() so "II" and "III" stay uppercase.
+# regex replacements right after .str.title() so "II" and "III" stay uppercase, and also
+# standardized country_long into country_clean.
 def clean_power_plant_text(df: pd.DataFrame) -> pd.DataFrame:
     cleaned_df = df.copy()
     # Collapse multiple internal spaces, convert to Title Case, and restore Roman numerals II and III
@@ -64,6 +65,13 @@ def clean_power_plant_text(df: pd.DataFrame) -> pd.DataFrame:
         .str.title()
         .str.replace(r"\bIii\b", "III", regex=True)
         .str.replace(r"\bIi\b", "II", regex=True)
+    )
+    # Standardize country_long strings cleanly
+    cleaned_df["country_clean"] = (
+        cleaned_df["country_long"]
+        .astype(str)
+        .str.strip()
+        .str.title()
     )
     # Standardize primary_fuel strings cleanly
     cleaned_df["primary_fuel_clean"] = (
@@ -188,7 +196,7 @@ def apply_capacity_filter(df: pd.DataFrame, raw_min_mw: str) -> tuple[pd.DataFra
 
 
 @st.cache_data
-def load_dataset(csv_filename: str = "Power_Plants_Data_Set.csv") -> pd.DataFrame:
+def load_dataset(csv_filename: str = "power_plants_6_countries(in).csv") -> pd.DataFrame:
     """Loads the CSV using a relative path and engineers the implied 2017 capacity factor column."""
     if not os.path.exists(csv_filename):
         st.error(f"Dataset file '{csv_filename}' not found in the app directory.")
@@ -208,57 +216,71 @@ def load_dataset(csv_filename: str = "Power_Plants_Data_Set.csv") -> pd.DataFram
 def main():
     df = load_dataset()
 
-    st.title("Brazil Power Plants: Capacity, Generation & Estimation Explorer")
+    st.title("Global Power Plants: Capacity, Generation & Estimation Explorer")
     st.markdown(
         """
         **Intended User:** Energy Infrastructure & Grid Reliability Planner  
-        **Data Story:** Brazil's power fleet spans massive baseload hydroelectric dams (`14 de Julho`, `Aimorés`,
-        `Apolônio Sales`), nuclear reactors (`Angra I & II`), and dozens of smaller industrial oil, biomass,
-        and wind facilities. Use the sidebar controls to compare installed capacity, modeled 2017 output,
-        and estimation model coverage across technologies.
+        **Data Story:** Across Brazil, Canada, France, Germany, India, and the United Kingdom, power fleets
+        span large hydroelectric dams, nuclear reactors, solar farms, wind turbines, and thermal plants.
+        Use the sidebar controls to filter by country and fuel technology, and compare installed capacity,
+        modeled 2017 output, and estimation model coverage.
         """
     )
 
-    # Sidebar Controls (5 meaningful inputs changing analysis, charts, and map)
+    # Sidebar Controls (6 meaningful inputs changing analysis, charts, and map)
     st.sidebar.header("Explore & Filter Fleet")
+
+    country_options = sorted(df["country_clean"].unique().tolist())
+    selected_countries = st.sidebar.multiselect(
+        "1. Countries:",
+        options=country_options,
+        default=country_options,
+    )
 
     fuel_options = sorted(df["primary_fuel_clean"].unique().tolist())
     selected_fuels = st.sidebar.multiselect(
-        "1. Primary Fuel Technologies:",
+        "2. Primary Fuel Technologies:",
         options=fuel_options,
         default=["Hydro", "Oil", "Biomass", "Wind", "Nuclear", "Solar"],
     )
 
     est_filter = st.sidebar.radio(
-        "2. 2017 Estimation Coverage Filter:",
+        "3. 2017 Estimation Coverage Filter:",
         options=["All Plants", "Modeled Estimates Only", "NO-ESTIMATION Only"],
         index=0,
     )
 
     year_filter_mode = st.sidebar.selectbox(
-        "3. Commissioning Era:",
-        options=["All Years (Including Unknown)", "Pre-2000", "2000–2009", "2010–2016"],
+        "4. Commissioning Era:",
+        options=["All Years (Including Unknown)", "Pre-2000", "2000–2009", "2010–2018"],
         index=0,
     )
 
     selected_metric = st.sidebar.selectbox(
-        "4. Primary Comparison Metric:",
+        "5. Primary Comparison Metric:",
         options=list(METRIC_OPTIONS.keys()),
         format_func=lambda key: f"{METRIC_OPTIONS[key]['label']} ({METRIC_OPTIONS[key]['unit']})",
     )
 
     raw_min_mw = st.sidebar.text_input(
-        "5. Minimum Installed Capacity (MW):",
+        "6. Minimum Installed Capacity (MW):",
         value="0.0",
     )
 
-    # Guard against empty multiselect
+    # Guard against empty country or fuel multiselect
+    if not selected_countries:
+        st.warning("Select at least one Country in the sidebar to display results.")
+        st.stop()
+
     if not selected_fuels:
         st.warning("Select at least one Primary Fuel Technology in the sidebar to display results.")
         st.stop()
 
-    # Multi-condition filtering (AND logic across fuel, estimation status, commissioning era, and capacity)
-    filtered_df = df[df["primary_fuel_clean"].isin(selected_fuels)].copy()
+    # Multi-condition filtering (AND logic across country, fuel, estimation status, commissioning era, and capacity)
+    filtered_df = df[
+        (df["country_clean"].isin(selected_countries))
+        & (df["primary_fuel_clean"].isin(selected_fuels))
+    ].copy()
 
     if est_filter == "Modeled Estimates Only":
         filtered_df = filtered_df[filtered_df["est_note_2017_clean"] != "NO-ESTIMATION"]
@@ -271,7 +293,7 @@ def main():
         filtered_df = filtered_df[
             (filtered_df["commissioning_year"] >= 2000) & (filtered_df["commissioning_year"] <= 2009)
         ]
-    elif year_filter_mode == "2010–2016":
+    elif year_filter_mode == "2010–2018":
         filtered_df = filtered_df[filtered_df["commissioning_year"] >= 2010]
 
     filtered_df, cap_error = apply_capacity_filter(filtered_df, raw_min_mw)
@@ -287,7 +309,7 @@ def main():
     pandas_avg = float(filtered_df[selected_metric].mean()) if filtered_df[selected_metric].notna().any() else 0.0
 
     kpi1, kpi2, kpi3, kpi4 = st.columns(4)
-    kpi1.metric("Matching Power Plants", f"{len(filtered_df)}")
+    kpi1.metric("Matching Power Plants", f"{len(filtered_df):,}")
     kpi2.metric("Total Fleet Capacity", f"{filtered_df['capacity_mw'].sum():,.1f} MW")
     kpi3.metric(f"Avg {meta['label']} (Pandas)", f"{pandas_avg:,.2f} {meta['unit']}")
     kpi4.metric(f"Avg {meta['label']} (Manual Loop)", f"{manual_avg:,.2f} {meta['unit']}")
@@ -315,6 +337,7 @@ def main():
         ax1.set_title(q1_title, fontsize=12, fontweight="bold", pad=12)
         ax1.set_xlabel("Primary Fuel Technology", fontsize=10)
         ax1.set_ylabel(f"Average {meta['label']} ({meta['unit']})", fontsize=10)
+        ax1.tick_params(axis="x", rotation=30)
         ax1.grid(axis="y", linestyle="--", alpha=0.45)
         for bar in bars:
             h = bar.get_height()
@@ -324,7 +347,7 @@ def main():
                 xytext=(0, 3),
                 textcoords="offset points",
                 ha="center",
-                fontsize=9,
+                fontsize=8,
             )
         st.pyplot(fig1)
 
@@ -337,9 +360,9 @@ def main():
     # Question 2: What proportion of plants in each fuel category rely on modeled estimates vs. NO-ESTIMATION?
     st.subheader("2. Which fuel technologies rely on modeled estimates vs. NO-ESTIMATION?")
     st.caption(
-        "Interpretation Caution: In the 2017 Global Power Plant Database records, Biomass plants have "
-        "NO-ESTIMATION tags, whereas Oil, Gas, Coal, and Nuclear rely on CAPACITY-FACTOR-V1 models, and "
-        "Hydro, Wind, and Solar use technology-specific estimation models."
+        "Interpretation Caution: In the 2017 Global Power Plant Database records, Biomass, Waste, Storage, "
+        "and Geothermal plants often carry NO-ESTIMATION tags, whereas Oil, Gas, Coal, and Nuclear rely on "
+        "CAPACITY-FACTOR-V1 models, and Hydro, Wind, and Solar use technology-specific estimation models."
     )
 
     note_counts = (
@@ -349,7 +372,7 @@ def main():
     )
     note_pct = note_counts.div(note_counts.sum(axis=1), axis=0) * 100.0
 
-    palette = ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51"]
+    palette = ["#264653", "#2a9d8f", "#e9c46a", "#f4a261", "#e76f51", "#6d597a"]
     fig2, ax2 = plt.subplots(figsize=(9, 4.2))
     note_pct.plot(
         kind="bar",
@@ -362,17 +385,17 @@ def main():
     ax2.set_xlabel("Primary Fuel Technology", fontsize=10)
     ax2.set_ylabel("Share of Plants (%)", fontsize=10)
     ax2.set_ylim(0, 105)
-    ax2.set_xticklabels(ax2.get_xticklabels(), rotation=0)
+    ax2.set_xticklabels(ax2.get_xticklabels(), rotation=30, ha="right")
     ax2.legend(title="2017 Estimation Note", bbox_to_anchor=(1.02, 1), loc="upper left")
     st.pyplot(fig2)
 
-    # Question 3: Where are these facilities located across Brazil, and which specific plants lead capacity?
-    st.subheader("3. Where are the filtered plants located across Brazil, and which facilities rank highest?")
+    # Question 3: Where are these facilities located across the selected countries, and which plants rank highest?
+    st.subheader("3. Where are the filtered plants located, and which facilities rank highest?")
 
     # #[DEPLOY] IDENTIFY & EXPLAIN
     # PyDeck uses Carto's built-in basemap styles by default without requiring an external Mapbox API key,
-    # all data is loaded via a relative CSV path ('Power_Plants_Data_Set.csv'), and I created requirements.txt
-    # (streamlit, pandas, matplotlib, pydeck) so Streamlit Community Cloud installs all required libraries.
+    # all data is loaded via a relative CSV path ('power_plants_6_countries(in).csv'), and I created
+    # requirements.txt (streamlit, pandas, matplotlib, pydeck) so Streamlit Community Cloud installs all libraries.
     fuel_rgb_map = {
         "Hydro": [30, 136, 229, 190],
         "Oil": [229, 57, 53, 190],
@@ -383,13 +406,21 @@ def main():
         "Gas": [251, 140, 0, 190],
         "Solar": [253, 216, 53, 210],
         "Waste": [141, 110, 99, 190],
+        "Storage": [63, 81, 181, 190],
+        "Other": [158, 158, 158, 190],
+        "Wave And Tidal": [0, 137, 123, 190],
+        "Cogeneration": [216, 27, 96, 190],
+        "Geothermal": [109, 76, 65, 190],
     }
     map_df = filtered_df.dropna(subset=["latitude", "longitude"]).copy()
     map_df["fill_color"] = map_df["primary_fuel_clean"].map(
         lambda f: fuel_rgb_map.get(f, [100, 100, 100, 180])
     )
-    # Scale marker radius gently so both 1 MW industrial plants and 1,350 MW nuclear units remain visible
-    map_df["marker_radius"] = (map_df["capacity_mw"].clip(lower=1.0) ** 0.5) * 6500
+    # Scale marker radius gently so both 1 MW industrial plants and multi-GW units remain visible
+    map_df["marker_radius"] = (map_df["capacity_mw"].clip(lower=1.0) ** 0.5) * 3500
+
+    # Auto-adjust zoom when viewing one country vs. multiple countries across continents
+    zoom_level = 3.8 if len(selected_countries) == 1 else 1.5
 
     scatter_layer = pdk.Layer(
         "ScatterplotLayer",
@@ -405,12 +436,13 @@ def main():
     view_state = pdk.ViewState(
         latitude=float(map_df["latitude"].mean()),
         longitude=float(map_df["longitude"].mean()),
-        zoom=3.6,
+        zoom=zoom_level,
         pitch=0,
     )
     tooltip = {
         "html": (
             "<b>{name_clean}</b> ({gppd_idnr})<br/>"
+            "Country: {country_clean}<br/>"
             "Fuel: {primary_fuel_clean}<br/>"
             "Capacity: {capacity_mw} MW<br/>"
             "Commissioned: {commissioning_year}<br/>"
@@ -425,6 +457,7 @@ def main():
     st.markdown("**Top 10 Filtered Facilities (Sorted by Selected Metric)**")
     display_cols = [
         "name_clean",
+        "country_clean",
         "gppd_idnr",
         "primary_fuel_clean",
         "capacity_mw",
