@@ -3,7 +3,7 @@ CS 230 Final Project: Brazil Power Plants Interactive Data Explorer
 Name: Jose Javier Bueno Barreiro
 Section: 6
 Dataset Used: Power_Plants_Data_Set.csv (Global Power Plant Database - Brazil Subset, 113 plants)
-App URL: [Your Streamlit Community Cloud URL]
+App URL: https://brazil-power-plants-jose.streamlit.app/
 Description: An interactive Streamlit application designed for an Energy Infrastructure & Grid
 Reliability Planner evaluating Brazil's power generation fleet across 9 fuel technologies,
 installed capacity (MW), commissioning eras, 2017 estimated generation (GWh), and estimation
