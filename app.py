@@ -362,9 +362,9 @@ def main():
     # Question 2: What proportion of plants in each fuel category rely on modeled estimates vs. NO-ESTIMATION?
     st.subheader("2. 2017 Estimation Methodology Share by Fuel Type")
     st.caption(
-        "Interpretation Caution: In the 2017 Global Power Plant Database records, Biomass, Waste, Storage, "
-        "and Geothermal plants often carry NO-ESTIMATION tags, whereas Oil, Gas, Coal, and Nuclear rely on "
-        "CAPACITY-FACTOR-V1 models, and Hydro, Wind, and Solar use technology-specific estimation models."
+        "Interpretation Caution: Biomass, Storage, Cogeneration, Wave And Tidal, and Geothermal plants all carry "
+        "NO-ESTIMATION tags (no modeled 2017 output). Coal, Gas, Oil, Nuclear, Waste, and most Wind plants use "
+        "CAPACITY-FACTOR-V1, while Hydro, Solar, and some Wind plants use technology-specific models."
     )
 
     note_counts = (
